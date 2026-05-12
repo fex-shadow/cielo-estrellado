@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cielo y Agua</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 100%; height: 100vh;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #020111 0%, #0b1026 60%, #193b5f 100%);
+            position: relative;
+        }
+        canvas { display: block; }
+        
+        /* Título flotante */
+        .title {
+            position: absolute; top: 40%; left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff; font-family: 'Segoe UI', system-ui, sans-serif;
+            font-size: clamp(1.5rem, 4vw, 3.5rem);
+            text-align: center; pointer-events: none;
+            text-shadow: 0 0 25px rgba(255,255,255,0.6);
+            z-index: 10;
+            text-decoration: underline dotted #6d8d9c;
+            text-decoration-thickness: 2px;
+            animation: float 8s infinite ease-in-out;
+        }
+        
+        /* Estrellas del título que parpadean */
+        .title-star {
+            display: inline-block;
+            animation: twinkle 3s infinite ease-in-out;
+            text-shadow: 0 0 15px rgba(255,255,255,0.9);
+        }
+        .title-star:first-child {
+            animation-delay: 0s;
+        }
+        .title-star:last-child {
+            animation-delay: 1.5s;
+        }
+        
+        @keyframes twinkle {
+            0%, 100% { 
+                opacity: 1; 
+                transform: scale(1);
+                text-shadow: 0 0 15px rgba(255,255,255,0.9);
+            }
+            50% { 
+                opacity: 0.4; 
+                transform: scale(0.9);
+                text-shadow: 0 0 5px rgba(255,255,255,0.3);
+            }
+        }
+        
+        .subtitle {
+            font-size: 0.9rem; opacity: 0.85; font-weight: 300; 
+            margin-top: 12px; color: #c0d9e6;
+            text-align: center;
+            animation: fade 5s infinite;
+            letter-spacing: 1px;
+        }
+        @keyframes float {
+            0%, 100% { transform: translate(-50%, -50%) translateY(0); }
+            50% { transform: translate(-50%, -50%) translateY(-10px); }
+        }
+        @keyframes fade {
+            0%, 100% { opacity: 0.85; }
+            50% { opacity: 0.6; }
+        }
+        
+        /* Controles de audio */
+        #audio-controls {
+            position: fixed; bottom: 30px; left: 50%;
+            transform: translateX(-50%);
+            display: flex; gap: 12px; z-index: 20;
+            background: rgba(10, 20, 30, 0.7);
+            padding: 10px 20px;
+            border-radius: 30px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+        }
+        .btn {
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            border-radius: 50px;
+            padding: 8px 16px;
+            font-family: 'Segoe UI', sans-serif;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+        }
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.25);
+            transform: translateY(-2px);
+        }
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        /* Efecto de ondas */
+        .wave-effect {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 30%;
+            z-index: 5;
+        }
+        .wave {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to top, #1a3a6e 0%, transparent 100%);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <!-- Título principal con animación y estrellas parpadeantes -->
+    <div class="title">
+        <span class="title-star">✦</span> Carta Sin Entregar <span class="title-star">✦</span>
+        <div class="subtitle" id="subtitle">Escribí una carta en la noche,</div>
+    </div>
+    
+    <!-- Controles de audio -->
+    <div id="audio-controls">
+        <button class="btn" id="pause-btn">🌌 reproducir</button>
+        <button class="btn" id="restart-btn">Reiniciar</button>
+    </div>
+    
+    <!-- Audio element -->
+    <audio id="music" src="italic.mp3" loop></audio>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height, stars = [];
+        const STAR_COUNT = 300;
+        let mouse = { x: -1000, y: -1000 };
+        let time = 0;
+        const messages = [
+            "con tinta de lágrimas y esperanza.",
+            "Pero el viento la llevó lejos,",
+            "y ahora solo queda el silencio en mi mano.",
+            "Cada palabra es un grito ahogado,",
+            "cada punto, una lágrima que no llora.",
+            "¿Por qué no te dije lo que sentía?",
+            "Ahora el tiempo lo ha borrado todo."
+        ];
+        let currentMessageIndex = 0;
+        
+        // Configuración del agua
+        const waveConfig = [
+            { y: 0.62, amplitude: 15, speed: 0.02, length: 0.008, color: 'rgba(20, 60, 120, 0.6)' },
+            { y: 0.65, amplitude: 12, speed: 0.03, length: 0.01, color: 'rgba(15, 80, 140, 0.5)' },
+            { y: 0.70, amplitude: 10, speed: 0.015, length: 0.012, color: 'rgba(10, 100, 160, 0.4)' },
+            { y: 0.80, amplitude: 8, speed: 0.04, length: 0.015, color: 'rgba(5, 120, 180, 0.3)' }
+        ];
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+
+        class Star {
+            constructor() { this.reset(); }
+            reset() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * (height * 0.6); 
+                this.size = Math.random() * 2 + 0.5;
+                this.baseOpacity = Math.random() * 0.5 + 0.3;
+                this.opacity = this.baseOpacity;
+                this.twinkleSpeed = Math.random() * 0.02 + 0.005;
+                this.twinkleDir = 1;
+            }
+            update() {
+                this.opacity += this.twinkleSpeed * this.twinkleDir;
+                if (this.opacity >= 1) this.twinkleDir = -1;
+                if (this.opacity <= this.baseOpacity * 0.4) this.twinkleDir = 1;
+            }
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
+                ctx.fill();
+            }
+        }
+
+        function drawWater() {
+            waveConfig.forEach((wave, index) => {
+                ctx.beginPath();
+                const baseY = height * wave.y;
+                
+                ctx.moveTo(0, height); 
+                ctx.lineTo(0, baseY);
+
+                for (let x = 0; x <= width; x += 10) {
+                    const y = baseY + Math.sin(x * wave.length + time * wave.speed) * wave.amplitude;
+                    ctx.lineTo(x, y);
+                }
+                
+                ctx.lineTo(width, height);
+                ctx.lineTo(0, height);
+                ctx.closePath();
+                ctx.fillStyle = wave.color;
+                ctx.fill();
+            });
+        }
+
+        function init() {
+            resize();
+            stars = Array.from({ length: STAR_COUNT }, () => new Star());
+            updateMessage();
+        }
+
+        function updateMessage() {
+            const subtitle = document.getElementById('subtitle');
+            subtitle.textContent = messages[currentMessageIndex];
+            currentMessageIndex = (currentMessageIndex + 1) % messages.length;
+            setTimeout(updateMessage, 5000);
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            
+            stars.forEach(star => { star.update(); star.draw(); });
+            drawWater();
+            
+            time++;
+            requestAnimationFrame(animate);
+        }
+
+        // Audio controls
+        const audio = document.getElementById('music');
+        const pauseBtn = document.getElementById('pause-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        
+        pauseBtn.addEventListener('click', () => {
+            if (audio.paused) {
+                audio.play();
+                pauseBtn.textContent = '✨ pausar';
+            } else {
+                audio.pause();
+                pauseBtn.textContent = '🌌 reproducir';
+            }
+        });
+        
+        restartBtn.addEventListener('click', () => {
+            audio.currentTime = 0;
+            audio.play();
+            pauseBtn.textContent = '✨ pausar';
+        });
+
+        window.addEventListener('resize', init);
+        window.addEventListener('mousemove', e => { 
+            mouse.x = e.clientX; 
+            mouse.y = e.clientY; 
+        });
+        window.addEventListener('mouseleave', () => { 
+            mouse.x = -1000; 
+            mouse.y = -1000; 
+        });
+        
+        init();
+        animate();
+    </script>
+</body>
+</html>
